@@ -1,0 +1,31 @@
+description,category,priority
+Water pipe burst in classroom,Water,High
+Water leaking from ceiling,Water,High
+No drinking water available,Water,High
+Small water tap leak,Water,Medium
+Broken classroom fan,Electrical,Medium
+Electrical sparks from switchboard,Electrical,High
+Power failure in laboratory,Electrical,High
+One tube light not working,Electrical,Low
+WiFi not working in computer lab,Network,Medium
+Internet completely down in college,Network,High
+Slow internet in library,Network,Low
+Projector not working before lecture,Equipment,Medium
+Broken laboratory computer,Equipment,Medium
+Fire alarm not working,Safety,High
+Smoke coming from electrical room,Safety,High
+Broken classroom chair,Furniture,Low
+Damaged desk in classroom,Furniture,Low
+Broken window glass,Safety,High
+Classroom air conditioner not working,Electrical,Medium
+Garbage overflowing near cafeteria,Cleaning,Medium
+Dirty washroom requiring cleaning,Cleaning,Medium
+Broken washroom door,Furniture,Low
+Water flooding near electrical room,Water,High
+Emergency exit blocked by furniture,Safety,High
+Broken computer keyboard,Equipment,Low
+Classroom projector has no display,Equipment,Medium
+Water supply stopped in hostel,Water,High
+Minor internet issue in classroom,Network,Low
+Damaged electrical wire,Electrical,High
+Classroom needs cleaning,Cleaning,Low
