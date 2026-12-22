@@ -1,6 +1,7 @@
+
 import os
-import sqlite3
 import bcrypt
+from psycopg.errors import UniqueViolation
 
 from database import connect
 
@@ -14,30 +15,30 @@ def register_user(name, email, password, role="student"):
     try:
         with connect() as conn:
             conn.execute("""
-                         INSERT INTO users (name, email, password, role)
-                         VALUES (?, ?, ?, ?)
-                         """, (name, email.lower(), hashed, role))
+                INSERT INTO users (name, email, password, role)
+                VALUES (%s, %s, %s, %s)
+            """, (name, email.lower(), hashed, role))
 
         return True
 
-    except sqlite3.IntegrityError:
+    except UniqueViolation:
         return False
 
 
 def login_user(email, password):
     with connect() as conn:
         user = conn.execute("""
-                            SELECT id, name, email, password, role
-                            FROM users
-                            WHERE email = ?
-                            """, (email.lower(),)).fetchone()
+            SELECT id, name, email, password, role
+            FROM users
+            WHERE email = %s
+        """, (email.lower(),)).fetchone()
 
     if not user:
         return None
 
     if bcrypt.checkpw(
-            password.encode("utf-8"),
-            user[3].encode("utf-8")
+        password.encode("utf-8"),
+        user[3].encode("utf-8")
     ):
         return {
             "id": user[0],
@@ -58,7 +59,7 @@ def create_default_admin():
 
     with connect() as conn:
         existing = conn.execute(
-            "SELECT id FROM users WHERE email = ?",
+            "SELECT id FROM users WHERE email = %s",
             (email.lower(),)
         ).fetchone()
 

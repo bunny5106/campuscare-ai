@@ -1,5 +1,8 @@
-from secrets import token_urlsafe
 
+import os
+
+from dotenv import load_dotenv
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -14,11 +17,21 @@ from database import (
     update_status,
 )
 
+load_dotenv()
+
+SECRET_KEY = os.getenv("CAMPUS_SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("CAMPUS_SECRET_KEY is not configured")
+
+serializer = URLSafeTimedSerializer(SECRET_KEY)
+
 app = FastAPI(title="CampusCare AI API")
+
+frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=list(set([frontend_url, "http://localhost:5173"])),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -26,9 +39,6 @@ app.add_middleware(
 
 initialize_database()
 create_default_admin()
-
-# Development-only sessions. Restarting the API clears them.
-sessions = {}
 
 bearer = HTTPBearer()
 
@@ -56,17 +66,27 @@ class StatusUpdateRequest(BaseModel):
 
 
 def current_user(
-        credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
 ):
-    user = sessions.get(credentials.credentials)
-    if not user:
-        raise HTTPException(status_code=401, detail="Please log in again")
-    return user
+    try:
+        user = serializer.loads(
+            credentials.credentials,
+            max_age=60 * 60 * 24 * 7,
+        )
+        return user
+    except (BadSignature, SignatureExpired):
+        raise HTTPException(
+            status_code=401,
+            detail="Please log in again",
+        )
 
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "message": "CampusCare AI API is running"}
+    return {
+        "status": "ok",
+        "message": "CampusCare AI API is running",
+    }
 
 
 @app.post("/api/register")
@@ -77,8 +97,15 @@ def register(data: RegisterRequest):
             detail="Enter a name and a password of at least 8 characters",
         )
 
-    if not register_user(data.name.strip(), data.email, data.password):
-        raise HTTPException(status_code=409, detail="Email is already registered")
+    if not register_user(
+        data.name.strip(),
+        data.email,
+        data.password,
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Email is already registered",
+        )
 
     return {"message": "Registration successful"}
 
@@ -86,18 +113,25 @@ def register(data: RegisterRequest):
 @app.post("/api/login")
 def login(data: LoginRequest):
     user = login_user(data.email, data.password)
-    if not user:
-        raise HTTPException(status_code=401, detail="Incorrect email or password")
 
-    token = token_urlsafe(32)
-    sessions[token] = user
-    return {"token": token, "user": user}
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password",
+        )
+
+    token = serializer.dumps(user)
+
+    return {
+        "token": token,
+        "user": user,
+    }
 
 
 @app.post("/api/complaints")
 def create_complaint(
-        data: ComplaintRequest,
-        user=Depends(current_user),
+    data: ComplaintRequest,
+    user=Depends(current_user),
 ):
     if user["role"] != "student":
         raise HTTPException(
@@ -111,10 +145,13 @@ def create_complaint(
     location = data.location.strip()
 
     if not all([title, description, category, location]):
-        raise HTTPException(status_code=400, detail="All fields are required")
+        raise HTTPException(
+            status_code=400,
+            detail="All fields are required",
+        )
 
-    # Temporary rule-based estimate until the trained model is connected.
     text = f"{title} {description}".lower()
+
     high_terms = (
         "fire",
         "smoke",
@@ -125,7 +162,13 @@ def create_complaint(
         "danger",
         "exposed wire",
     )
-    priority = "High" if any(term in text for term in high_terms) else "Medium"
+
+    priority = (
+        "High"
+        if any(term in text for term in high_terms)
+        else "Medium"
+    )
+
     predicted_hours = 4.0 if priority == "High" else 24.0
 
     save_complaint(
@@ -149,6 +192,7 @@ def create_complaint(
 def dashboard(user=Depends(current_user)):
     if user["role"] == "admin":
         rows = get_all_complaints()
+
         complaints = [
             {
                 "id": r[0],
@@ -163,8 +207,10 @@ def dashboard(user=Depends(current_user)):
             }
             for r in rows
         ]
+
     else:
         rows = get_student_complaints(user["id"])
+
         complaints = [
             {
                 "id": r[0],
@@ -182,17 +228,21 @@ def dashboard(user=Depends(current_user)):
     return {
         "user": user,
         "total_complaints": len(complaints),
-        "pending_complaints": sum(c["status"] == "Pending" for c in complaints),
-        "resolved_complaints": sum(c["status"] == "Resolved" for c in complaints),
+        "pending_complaints": sum(
+            c["status"] == "Pending" for c in complaints
+        ),
+        "resolved_complaints": sum(
+            c["status"] == "Resolved" for c in complaints
+        ),
         "complaints": complaints[:10],
     }
 
 
 @app.put("/api/complaints/{complaint_id}/status")
 def change_complaint_status(
-        complaint_id: int,
-        data: StatusUpdateRequest,
-        user=Depends(current_user),
+    complaint_id: int,
+    data: StatusUpdateRequest,
+    user=Depends(current_user),
 ):
     if user["role"] != "admin":
         raise HTTPException(
@@ -207,4 +257,8 @@ def change_complaint_status(
         )
 
     update_status(complaint_id, data.status)
-    return {"message": "Complaint status updated", "status": data.status}
+
+    return {
+        "message": "Complaint status updated",
+        "status": data.status,
+    }
