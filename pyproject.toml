@@ -1,2 +1,17 @@
+
+[project]
+name = "campuscare-ai"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "pydantic[email]",
+    "bcrypt",
+    "psycopg[binary]",
+    "python-dotenv",
+    "itsdangerous",
+]
+
 [tool.vercel]
 entrypoint = "api:app"
